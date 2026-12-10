@@ -102,3 +102,12 @@ def test_metrics_separate_detection_from_numbering():
 def test_dice_and_polygon_mask():
     m = metrics.polygon_to_mask(np.array([[0, 0], [9, 0], [9, 9], [0, 9]]), 20, 20)
     assert m.sum() == 100 and metrics.dice(m, m) == 1.0
+
+
+def test_yolo_class_index_is_universal_number_minus_one_and_names_are_fdi():
+    """The notebook maps predictions back with cls + 1; this pins the mapping in both directions."""
+    poly = np.array([[10, 10], [20, 10], [20, 20], [10, 20]], float)
+    s = data.Sample("x", None, 100, 100, [data.Tooth(1, poly), data.Tooth(19, poly), data.Tooth(32, poly)])
+    assert [int(l.split()[0]) for l in data.to_yolo_lines(s)] == [0, 18, 31]
+    # class index k is displayed as the FDI number of Universal k+1
+    assert numbering.CLASS_NAMES[0] == "18" and numbering.CLASS_NAMES[18] == "36" and numbering.CLASS_NAMES[31] == "48"
