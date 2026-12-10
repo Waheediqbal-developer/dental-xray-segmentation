@@ -191,9 +191,13 @@ async function handleSource(src) {
 
 $("file").addEventListener("change", (e) => {
   const f = e.target.files[0];
-  if (f) handleSource(URL.createObjectURL(f));
+  if (f) { exampleButtons.forEach((o) => o.setAttribute("aria-pressed", "false")); handleSource(URL.createObjectURL(f)); }
 });
-document.querySelectorAll("[data-example]").forEach((b) => b.addEventListener("click", () => handleSource(b.dataset.example)));
+const exampleButtons = document.querySelectorAll("[data-example]");
+exampleButtons.forEach((b) => b.addEventListener("click", () => {
+  exampleButtons.forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+  handleSource(b.dataset.example);
+}));
 $("conf").addEventListener("input", () => { $("conf-val").textContent = Number($("conf").value).toFixed(2); });
 $("conf").addEventListener("change", () => currentImage && run(currentImage));
 ["show-masks", "show-numbers"].forEach((id) => $(id).addEventListener("change", () => currentImage && run(currentImage)));

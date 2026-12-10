@@ -37,6 +37,7 @@
     .file-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
     .examples { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; }
     .examples button { font: 500 .9rem var(--body); color: #e8eef2; background: transparent; border: 1px solid #50657a; border-radius: 999px; padding: .35rem .85rem; cursor: pointer; }
+    .examples button[aria-pressed="true"] { background: #1f3346; border-color: var(--accent); }
     .examples button:disabled { opacity: .4; cursor: wait; }
 
     .panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 18px; padding: 1.25rem 1.3rem; }
@@ -82,11 +83,15 @@
     <div class="app">
       <div class="stage">
         <div id="drop">
-          <p>Drop a panoramic dental X-ray here</p>
+          <p>Drop a panoramic dental X-ray here, or try a test-set example</p>
           <label class="file-btn">Choose an X-ray
             <input id="file" type="file" accept="image/*" data-needs-model disabled>
           </label>
-          <div class="examples" id="examples"></div>
+          <div class="examples" id="examples" aria-label="Example X-rays from the test set">
+            <button type="button" data-example="examples/xray-150.jpg" data-needs-model disabled>Full set of teeth</button>
+            <button type="button" data-example="examples/xray-108.jpg" data-needs-model disabled>Fillings and root canals</button>
+            <button type="button" data-example="examples/xray-22.jpg" data-needs-model disabled>Several missing teeth</button>
+          </div>
         </div>
         <canvas id="view" hidden></canvas>
       </div>
