@@ -82,9 +82,9 @@ tests/                unit tests (run in CI)
 **Run the ONNX model in Python:**
 ```bash
 pip install -e ".[infer]"
-python -c "import cv2; from dentalseg.onnx_infer import TeethONNX; print(len(TeethONNX('docs/models/yolo26s-seg-teeth.onnx')(cv2.imread('xray.png'))))"
+python -c "import cv2; from dentalseg.onnx_infer import TeethONNX; print(len(TeethONNX('docs/models/yolo26s-seg-teeth-fp16w.onnx')(cv2.imread('xray.png'))))"
 ```
-`onnx_infer.py` reproduces Ultralytics' predictions exactly (same teeth and numbers, mask IoU 0.96 on a test image), and the browser demo is a JavaScript port of it.
+The demo model stores its weights as float16 (`dentalseg/compress.py`), which halves the download to 21 MB with identical predictions on the example images; int8 quantization was tried and rejected because it changed tooth numbers. `onnx_infer.py` reproduces Ultralytics' predictions exactly (same teeth and numbers, mask IoU 0.96 on a test image), and the browser demo is a JavaScript port of it.
 
 **Locally:**
 ```bash

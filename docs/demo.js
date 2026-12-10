@@ -2,7 +2,12 @@
 // Mirrors dentalseg/onnx_infer.py (which is tested against Ultralytics).
 "use strict";
 
-const MODEL_URL = "models/yolo26s-seg-teeth.onnx";
+const MODEL_FILE = "yolo26s-seg-teeth-fp16w.onnx";   // weights stored as float16: 21 MB, same predictions
+const MODEL_SOURCES = [
+  `https://huggingface.co/Waheed007/dental-teeth-yolo26s-seg/resolve/main/${MODEL_FILE}`,  // CDN, usually faster
+  `models/${MODEL_FILE}`,                                                                    // GitHub Pages copy
+];
+const CACHE_NAME = "dental-model-v1";
 const IN_W = 1024, IN_H = 512, NC = 32, NM = 32, IOU = 0.5, MAX_DET = 300;
 const FDI = [18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28,38,37,36,35,34,33,32,31,41,42,43,44,45,46,47,48];
 const TYPES = ["central incisor","lateral incisor","canine","first premolar","second premolar","first molar","second molar","third molar"];
@@ -27,21 +32,39 @@ const RGB = Object.fromEntries(FDI.map((f) => [f, rgbOf(f)]));
 
 function setStatus(text, kind = "") { const s = $("status"); s.textContent = text; s.dataset.kind = kind; }
 
-async function loadModel() {
-  setStatus("Downloading the model (42 MB, once)…");
-  const res = await fetch(MODEL_URL);
-  if (!res.ok) throw new Error(`Model download failed (${res.status})`);
-  const total = Number(res.headers.get("content-length")) || 0;
+async function download(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const total = Number(res.headers.get("content-length")) || 21e6;
   const reader = res.body.getReader(), chunks = [];
   let got = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value); got += value.length;
-    if (total) setStatus(`Downloading the model… ${Math.round((100 * got) / total)}%`);
+    setStatus(`Downloading the model (21 MB, only on the first visit)… ${Math.min(99, Math.round((100 * got) / total))}%`);
   }
   const buf = new Uint8Array(got); let o = 0;
   for (const c of chunks) { buf.set(c, o); o += c.length; }
+  return buf;
+}
+
+async function loadModel() {
+  let buf = null, cache = null;
+  try {                                       // repeat visits: load from the browser's own storage
+    cache = await caches.open(CACHE_NAME);
+    const hit = await cache.match(MODEL_FILE);
+    if (hit) buf = new Uint8Array(await hit.arrayBuffer());
+  } catch { cache = null; }
+  if (!buf) {
+    setStatus("Downloading the model (21 MB, only on the first visit)…");
+    let lastError;
+    for (const url of MODEL_SOURCES) {
+      try { buf = await download(url); break; } catch (e) { lastError = e; }
+    }
+    if (!buf) throw new Error(`Model download failed (${lastError.message})`);
+    try { await cache?.put(MODEL_FILE, new Response(buf)); } catch { /* storage full or blocked: fine */ }
+  }
   setStatus("Preparing the model…");
   ort.env.wasm.numThreads = 1;               // GitHub Pages can't enable cross-origin isolation for threads
   session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
