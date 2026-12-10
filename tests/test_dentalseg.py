@@ -111,3 +111,13 @@ def test_yolo_class_index_is_universal_number_minus_one_and_names_are_fdi():
     assert [int(l.split()[0]) for l in data.to_yolo_lines(s)] == [0, 18, 31]
     # class index k is displayed as the FDI number of Universal k+1
     assert numbering.CLASS_NAMES[0] == "18" and numbering.CLASS_NAMES[18] == "36" and numbering.CLASS_NAMES[31] == "48"
+
+
+def test_auto_download_used_when_dataset_missing(tmp_path, monkeypatch):
+    import sys, types
+    fake_root = make_dataset(tmp_path / "cache" / "Teeth Segmentation JSON", n_images=2)
+    calls = []
+    fake = types.SimpleNamespace(dataset_download=lambda slug: calls.append(slug) or str(fake_root.parent))
+    monkeypatch.setitem(sys.modules, "kagglehub", fake)
+    root = data.find_supervisely_root(tmp_path / "empty_input", auto_download=True)
+    assert root == fake_root and calls == [data.KAGGLE_DATASET]

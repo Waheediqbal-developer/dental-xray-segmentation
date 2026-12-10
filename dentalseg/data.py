@@ -18,6 +18,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,13 +45,41 @@ class Sample:
 
 # ---------------------------------------------------------------- discovery
 
-def find_supervisely_root(search_dir: Path) -> Path:
-    """Find the folder that contains meta.json and at least one ann/ folder."""
-    search_dir = Path(search_dir)
-    candidates = sorted(search_dir.rglob("meta.json"), key=lambda p: len(p.parts))
+KAGGLE_DATASET = "humansintheloop/teeth-segmentation-on-dental-x-ray-images"
+
+
+def _search(search_dir: Path) -> Path | None:
+    if not Path(search_dir).exists():
+        return None
+    candidates = sorted(Path(search_dir).rglob("meta.json"), key=lambda p: len(p.parts))
     for meta in candidates:
         if any(meta.parent.rglob("ann")):
             return meta.parent
+    return None
+
+
+def _on_kaggle() -> bool:
+    return bool(os.getenv("KAGGLE_KERNEL_RUN_TYPE")) or Path("/kaggle/working").exists()
+
+
+def find_supervisely_root(search_dir: Path, auto_download: bool | None = None) -> Path:
+    """Find the folder that contains meta.json and at least one ann/ folder.
+
+    On Kaggle, if the dataset is not attached as an input, it is downloaded with
+    kagglehub (public dataset, no API key needed), so a wrong or missing input
+    does not stop a long training run.
+    """
+    found = _search(search_dir)
+    if found:
+        return found
+    if auto_download is None:
+        auto_download = _on_kaggle()
+    if auto_download:
+        import kagglehub
+        print(f"Dataset not attached; downloading {KAGGLE_DATASET} with kagglehub ...")
+        found = _search(Path(kagglehub.dataset_download(KAGGLE_DATASET)))
+        if found:
+            return found
     raise FileNotFoundError(
         f"No Supervisely dataset (meta.json + ann/) found under {search_dir}. "
         "Attach the 'Teeth Segmentation on dental X-ray images' dataset (JSON version)."
