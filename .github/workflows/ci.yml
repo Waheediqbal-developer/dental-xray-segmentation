@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]" nbformat
+      - name: Unit tests
+        run: pytest -q
+      - name: Notebook is up to date with build_notebook.py
+        run: |
+          python notebooks/build_notebook.py
+          git diff --exit-code notebooks/train_kaggle.ipynb

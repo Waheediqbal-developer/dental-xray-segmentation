@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dentalseg"
+version = "0.1.0"
+description = "Tooth instance segmentation and FDI numbering on panoramic dental X-rays"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "AGPL-3.0-only" }
+authors = [{ name = "Waheed Iqbal" }]
+dependencies = ["numpy>=1.24", "opencv-python-headless>=4.8", "pillow>=10", "scipy>=1.10"]
+
+[project.optional-dependencies]
+train = ["ultralytics>=8.4", "pandas>=2.0", "matplotlib>=3.7"]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["dentalseg"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
