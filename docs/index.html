@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tooth segmentation and FDI numbering · in-browser demo</title>
+  <meta name="description" content="Find, outline and number every tooth in a panoramic dental X-ray, running entirely in your browser. A computer vision project by Waheed Iqbal.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #e8eef2; --panel: #f7fafc; --ink: #14263a; --muted: #536477; --rule: #c6d2db;
+      --accent: #0d7f73; --warn: #a65f00; --err: #b3261e;
+      --display: "Bricolage Grotesque", "Segoe UI", sans-serif; --body: "IBM Plex Sans", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1.0625rem/1.6 var(--body); }
+    a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 2px; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 2.5rem); }
+    header { padding: 1.6rem 0 0; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: baseline; }
+    .brand { font: 800 1.3rem var(--display); }
+    header nav { display: flex; gap: 1.25rem; } header nav a { color: var(--muted); text-decoration: none; font-weight: 500; }
+    .intro { padding: 2.2rem 0 1.5rem; max-width: 48rem; }
+    h1 { font: 800 clamp(1.9rem, 3.2vw + .6rem, 2.9rem)/1.08 var(--display); letter-spacing: -.02em; margin: 0 0 .9rem; }
+    .intro p { margin: 0; color: var(--muted); font-size: 1.08rem; }
+
+    .app { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 1.5rem; align-items: start; padding-bottom: 3rem; }
+    .stage { background: #0e1a26; border-radius: 18px; min-height: 340px; display: grid; place-items: center; overflow: hidden; position: relative; }
+    .stage canvas { width: 100%; height: auto; display: block; }
+    #drop { width: 100%; min-height: 340px; display: grid; place-content: center; text-align: center; gap: .9rem; color: #cfdbe4; padding: 2rem; }
+    #drop.over { outline: 3px dashed var(--accent); outline-offset: -12px; }
+    #drop p { margin: 0; }
+    .file-btn { justify-self: center; font: 600 1rem var(--body); color: #fff; background: var(--accent); padding: .75rem 1.3rem; border-radius: 12px; cursor: pointer; }
+    .file-btn:has(input:disabled) { opacity: .5; cursor: wait; }
+    .file-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .examples { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; }
+    .examples button { font: 500 .9rem var(--body); color: #e8eef2; background: transparent; border: 1px solid #50657a; border-radius: 999px; padding: .35rem .85rem; cursor: pointer; }
+    .examples button:disabled { opacity: .4; cursor: wait; }
+
+    .panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 18px; padding: 1.25rem 1.3rem; }
+    .panel h2 { font: 700 1.05rem var(--display); margin: 0 0 .6rem; }
+    #status { margin: 0 0 1rem; font-size: .95rem; color: var(--muted); }
+    #status[data-kind="ok"] { color: var(--accent); } #status[data-kind="error"] { color: var(--err); }
+    .controls { display: grid; gap: .6rem; font-size: .95rem; margin-bottom: 1.2rem; }
+    .controls label { display: flex; gap: .5rem; align-items: center; }
+    .controls input[type=range] { flex: 1; accent-color: var(--accent); }
+
+    /* the dental chart: FDI layout as a clinician reads it (patient's right on the left) */
+    #chart { display: grid; gap: .35rem; margin: .4rem 0 1rem; }
+    .arch { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; }
+    .arch .tooth:nth-child(8) { margin-right: 4px; }
+    .tooth { font: 600 .68rem var(--body); text-align: center; padding: .38rem 0; border-radius: 6px;
+             border: 1.5px dashed var(--rule); color: var(--muted); font-variant-numeric: tabular-nums; }
+    .tooth.hit { border: 0; background: var(--c); color: #fff; }
+    .tooth.dup { outline: 2px solid var(--warn); outline-offset: 1px; }
+    .chart-key { display: flex; justify-content: space-between; font-size: .78rem; color: var(--muted); }
+    #summary p { margin: 0 0 .5rem; font-size: .95rem; }
+    #summary .warn { color: var(--warn); }
+    #run-info { font-size: .88rem; color: var(--muted); margin: .5rem 0 0; }
+    .note { font-size: .85rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: .9rem; margin: 1.2rem 0 0; }
+    footer { border-top: 1px solid var(--rule); padding: 1.8rem 0 3rem; color: var(--muted); font-size: .92rem; }
+    @media (max-width: 920px) { .app { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="brand">Tooth segmentation</span>
+      <nav>
+        <a href="https://github.com/Waheediqbal-developer/dental-xray-segmentation">Code and results</a>
+        <a href="https://waheediqbal-developer.github.io">Waheed Iqbal</a>
+      </nav>
+    </header>
+
+    <section class="intro">
+      <h1>Find, outline and number every tooth in a panoramic X-ray.</h1>
+      <p>A YOLO26 segmentation model trained on 598 annotated radiographs. It runs entirely in your browser: images never leave your computer.</p>
+    </section>
+
+    <div class="app">
+      <div class="stage">
+        <div id="drop">
+          <p>Drop a panoramic dental X-ray here</p>
+          <label class="file-btn">Choose an X-ray
+            <input id="file" type="file" accept="image/*" data-needs-model disabled>
+          </label>
+          <div class="examples" id="examples"></div>
+        </div>
+        <canvas id="view" hidden></canvas>
+      </div>
+
+      <aside class="panel">
+        <p id="status">Loading…</p>
+        <div class="controls">
+          <label for="conf">Confidence <input id="conf" type="range" min="0.1" max="0.9" step="0.05" value="0.25"> <span id="conf-val">0.25</span></label>
+          <label><input id="show-masks" type="checkbox" checked> Tooth outlines</label>
+          <label><input id="show-numbers" type="checkbox" checked> FDI numbers</label>
+        </div>
+        <section id="result" hidden>
+          <h2>Dental chart</h2>
+          <div class="chart-key"><span>patient's right</span><span>patient's left</span></div>
+          <div id="chart" aria-label="Detected teeth by FDI number"></div>
+          <div id="summary"></div>
+          <p id="run-info"></p>
+        </section>
+        <p class="note">Research demo, not a medical device. On the held-out test set the model finds 98% of teeth and numbers 89.5% of them correctly; almost all numbering errors are off by one tooth.</p>
+      </aside>
+    </div>
+
+    <footer>
+      Model: YOLO26s-seg (Ultralytics, AGPL-3.0), trained on the <a href="https://humansintheloop.org/resources/datasets/teeth-segmentation-dataset/">Humans in the Loop teeth segmentation dataset</a> (CC0) over radiographs from the <a href="https://zenodo.org/record/4457648">Panoramic radiography database</a> by López et al. (CC BY 4.0). Built by <a href="https://waheediqbal-developer.github.io">Waheed Iqbal</a>.
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
+  <script>
+    ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+    // Show the canvas once a result is drawn, and keep the drop zone for new files.
+    new MutationObserver(() => {
+      const shown = !document.getElementById("result").hidden;
+      document.getElementById("view").hidden = !shown;
+      document.getElementById("drop").style.minHeight = shown ? "auto" : "";
+      document.getElementById("drop").querySelector("p").hidden = shown;
+    }).observe(document.getElementById("result"), { attributes: true });
+  </script>
+  <script src="demo.js"></script>
+</body>
+</html>

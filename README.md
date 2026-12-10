@@ -2,7 +2,11 @@
 
 Finds every tooth in a panoramic radiograph, outlines it, and gives it its FDI number (11-48), with an evaluation that separates *finding* a tooth from *numbering* it correctly, and a cross-dataset check on images from a different X-ray machine.
 
-> **Status:** code, tests and the training notebook are complete. Training runs on Kaggle's free GPUs; results, the model card and the in-browser demo are added after the first training run.
+**[Try the in-browser demo](https://waheediqbal-developer.github.io/dental-xray-segmentation/)**: the model runs in your browser with ONNX Runtime Web, so X-rays never leave your computer.
+
+| Prediction (test image) | Ground truth |
+|---|---|
+| ![prediction](figures/prediction.jpg) | ![ground truth](figures/ground_truth.jpg) |
 
 ![CI](https://github.com/Waheediqbal-developer/dental-xray-segmentation/actions/workflows/ci.yml/badge.svg)
 
@@ -34,12 +38,37 @@ Two complementary views:
    - **Dice** — outline quality, overall and per tooth
    - a **numbering confusion matrix** showing which teeth get mixed up (for example neighbouring molars)
 
-Results table: *added after training*.
+## Results
+
+Held-out test split: 92 radiographs, 2,403 teeth. All three models were trained with identical settings (1024 px, up to 120 epochs with early stopping) on one Kaggle T4.
+
+| Model | Params | Mask mAP@50 | Mask mAP@50-95 | Teeth found (recall) | Precision | Numbering accuracy | Dice | ms / image (T4) |
+|---|---|---|---|---|---|---|---|---|
+| **YOLO26s-seg** (demo) | 11.5 M | 0.940 | 0.601 | **98.2%** | 89.7% | 89.5% | 0.895 | **72** |
+| YOLO26m-seg | 27.0 M | 0.933 | **0.602** | 97.8% | **92.6%** | **89.9%** | **0.898** | 101 |
+| YOLO11m-seg | 22.4 M | **0.940** | 0.597 | **98.3%** | 90.1% | 89.2% | 0.897 | 99 |
+
+**The small model is as good as the medium ones** (every metric within about 1 point) at less than half the size and 1.4x the speed, so it is the one in the demo.
+
+### Error analysis
+
+![numbering confusion](figures/numbering_confusion.png)
+
+- **Finding teeth is nearly solved; numbering is the hard part.** About 98% of teeth are found, but roughly 1 in 10 found teeth gets the wrong number.
+- **96-98% of numbering errors are off by one position in the same arch** (for example 27 labelled 26, the most common confusion). The model knows *what kind* of tooth it sees but sometimes loses count along the arch, typically where teeth are missing.
+- **Zero left-right errors.** No tooth was numbered as its mirror on the other side, which confirms that disabling horizontal flips was the right call.
+- **Hardest tooth types:** second molars (82-84% numbered correctly) and first premolars (84%); easiest: first molars (94%).
+- **40-52 teeth missed and 189-270 false positives per model** across the 92 test images; the false positives are the main thing separating precision (90-93%) from recall (98%).
+
+**Next step:** a post-processing pass that enforces the arch order (each number used once, numbers increasing along the arch) should fix many off-by-one errors without retraining.
 
 ## Repository layout
 
 ```
-dentalseg/            package: data loading + YOLO export, numbering, metrics, synthetic data
+dentalseg/            package: data loading + YOLO export, numbering, metrics, synthetic data,
+                      onnx_infer.py (numpy reference of the browser post-processing)
+docs/                 in-browser demo (GitHub Pages) and the ONNX model
+figures/              result figures
 notebooks/
   build_notebook.py   source of the training notebook (reviewable in git)
   train_kaggle.ipynb  run this on Kaggle
@@ -49,6 +78,13 @@ tests/                unit tests (run in CI)
 ## Run it
 
 **Train on Kaggle (free GPU):** open `notebooks/train_kaggle.ipynb` in Kaggle (*File → Import Notebook*), set the accelerator to *GPU T4 x1* and Internet to *On*, add the "Teeth Segmentation on dental X-ray images" dataset as input, and *Run All*. Outputs (weights, metrics, plots, ONNX model) are zipped in `/kaggle/working/dental_outputs.zip`.
+
+**Run the ONNX model in Python:**
+```bash
+pip install -e ".[infer]"
+python -c "import cv2; from dentalseg.onnx_infer import TeethONNX; print(len(TeethONNX('docs/models/yolo26s-seg-teeth.onnx')(cv2.imread('xray.png'))))"
+```
+`onnx_infer.py` reproduces Ultralytics' predictions exactly (same teeth and numbers, mask IoU 0.96 on a test image), and the browser demo is a JavaScript port of it.
 
 **Locally:**
 ```bash
