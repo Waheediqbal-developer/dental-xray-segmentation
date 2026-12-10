@@ -244,6 +244,9 @@ print("Download:", Path(WORK) / "dental_outputs.zip",
       round((Path(WORK) / "dental_outputs.zip").stat().st_size / 1e6, 1), "MB")
 print(table.to_string())"""))
 
+for i, cell in enumerate(cells):
+    cell["id"] = f"cell-{i:02d}"   # stable ids so rebuilding gives an identical file (checked in CI)
+
 nb = nbf.v4.new_notebook(cells=cells, metadata={
     "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
     "language_info": {"name": "python"},
